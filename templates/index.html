@@ -1,0 +1,1409 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>Attendance OCR - Printcare</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+  <style>
+    body {
+      background: url('https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=1470&q=80') no-repeat center center fixed;
+      background-size: cover;
+    }
+    body::before {
+      content: "";
+      position: fixed;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background: rgba(0, 0, 50, 0.6);
+      z-index: -1;
+    }
+    
+    /* Mobile optimizations */
+    @media (max-width: 768px) {
+      body {
+        background-attachment: scroll;
+        font-size: 16px; /* Prevent zoom on iOS */
+      }
+      
+      /* Prevent horizontal scroll */
+      html, body {
+        overflow-x: hidden;
+        width: 100%;
+      }
+      
+      /* Touch targets */
+      button, input, select {
+        min-height: 44px;
+        font-size: 16px; /* Prevent zoom on iOS */
+      }
+      
+      /* Video responsive */
+      video {
+        max-width: 100%;
+        height: auto;
+      }
+      
+      /* Modal-like containers on mobile */
+      .mobile-modal {
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        z-index: 50;
+        overflow-y: auto;
+        background: rgba(0, 0, 50, 0.8);
+        padding: 1rem;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+      }
+    }
+    
+    /* Landscape phone adjustments */
+    @media (max-width: 768px) and (orientation: landscape) {
+      .mobile-modal {
+        padding: 0.5rem;
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-center px-3 sm:px-6 py-4 sm:py-10 text-white font-sans">
+  <h1 class="text-3xl sm:text-4xl md:text-5xl lg:text-6xl font-extrabold mb-6 sm:mb-8 md:mb-12 text-center drop-shadow-lg px-2">
+    Welcome to <span class="text-yellow-400">Printcare</span>
+  </h1>
+  
+  <!-- Flash Messages for Logout Success -->
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+      {% for category, message in messages %}
+        {% if category == 'success' %}
+          <div id="logoutMessage" class="mb-4 sm:mb-6 bg-green-100 border border-green-400 text-green-700 px-4 sm:px-6 py-3 sm:py-4 rounded-xl shadow-lg flex items-center justify-center max-w-xs sm:max-w-md mx-2">
+            <i class="fas fa-check-circle mr-2"></i>
+            <span class="text-sm sm:text-base">{{ message }}</span>
+            <button onclick="closeLogoutMessage()" class="ml-2 sm:ml-4 text-green-500 hover:text-green-700">
+              <i class="fas fa-times"></i>
+            </button>
+          </div>
+        {% endif %}
+      {% endfor %}
+    {% endif %}
+  {% endwith %}
+  
+  <!-- Admin Dashboard Link -->
+  <div class="mb-4 sm:mb-6">
+    <a href="/admin/dashboard" class="bg-gray-800 bg-opacity-70 hover:bg-opacity-90 text-white px-4 sm:px-6 py-2 sm:py-3 rounded-xl font-semibold transition duration-200 shadow-lg text-sm sm:text-base">
+      🔧 Admin Dashboard
+    </a>
+  </div>
+  
+  <div class="bg-white bg-opacity-95 text-gray-900 rounded-3xl shadow-2xl p-4 sm:p-6 md:p-8 lg:p-10 max-w-xs sm:max-w-lg md:max-w-2xl lg:max-w-4xl w-full mx-2">
+      <!-- Step 1: Main IN/OUT buttons -->
+    <div id="mainButtons" class="flex flex-col items-center gap-4 sm:gap-6 md:gap-8 mb-6 sm:mb-8">
+      <!-- Company Selection -->
+      <div class="flex flex-col items-center space-y-3 sm:space-y-4 w-full">
+        <label for="company" class="text-lg sm:text-xl md:text-2xl font-bold text-gray-700 text-center">Select Your Department:</label>
+        <select name="company" id="company" class="px-4 sm:px-6 py-2 sm:py-3 text-base sm:text-lg md:text-xl font-semibold border-2 border-gray-300 rounded-xl bg-white shadow-lg focus:outline-none focus:border-blue-500 w-full max-w-xs sm:max-w-sm">
+          <option value="">-- Select Department --</option>
+          <option value="PCL">PCL</option>
+          <option value="PUL">PUL</option>
+          <option value="PDSL">PDSL</option>
+          <option value="PPM">PPM</option>
+        </select>
+      </div>
+  
+      
+      <!-- IN/OUT Buttons -->
+      <div class="flex flex-col sm:flex-row justify-center gap-4 sm:gap-6 md:gap-8 lg:gap-12 w-full">
+        <button id="btnIn" class="px-8 sm:px-12 md:px-16 lg:px-20 py-4 sm:py-6 md:py-8 bg-green-600 hover:bg-green-700 rounded-2xl text-white font-bold text-xl sm:text-2xl md:text-3xl lg:text-4xl shadow-xl transform hover:scale-105 transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed w-full sm:w-auto" disabled>
+          ✅ IN
+        </button>
+        <button id="btnOut" class="px-8 sm:px-12 md:px-16 lg:px-20 py-4 sm:py-6 md:py-8 bg-red-600 hover:bg-red-700 rounded-2xl text-white font-bold text-xl sm:text-2xl md:text-3xl lg:text-4xl shadow-xl transform hover:scale-105 transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed w-full sm:w-auto" disabled>
+          ❌ OUT
+        </button>
+      </div>
+    </div>    <!-- Step 2: Enhanced Camera scanning -->
+    <div id="cameraContainer" class="flex flex-col items-center space-y-3 sm:space-y-4 hidden">
+      <h3 id="scanTitle" class="text-lg sm:text-xl md:text-2xl font-bold text-center mb-2 sm:mb-4 px-2">🔍 Fast Scanning for IN</h3>
+      <div class="relative w-full max-w-sm sm:max-w-md md:max-w-lg">
+        <video id="video" autoplay playsinline class="rounded-lg shadow w-full border-4 border-blue-400"></video>
+        <!-- Scanning overlay -->
+        <div class="absolute inset-0 border-4 border-green-400 rounded-lg animate-pulse opacity-75 pointer-events-none"></div>
+        <!-- Scanning guide lines -->
+        <div class="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-48 sm:w-56 md:w-64 h-32 sm:h-36 md:h-40 border-2 border-yellow-400 rounded-lg pointer-events-none">
+          <div class="absolute top-0 left-0 w-6 sm:w-8 h-6 sm:h-8 border-t-4 border-l-4 border-yellow-400"></div>
+          <div class="absolute top-0 right-0 w-6 sm:w-8 h-6 sm:h-8 border-t-4 border-r-4 border-yellow-400"></div>
+          <div class="absolute bottom-0 left-0 w-6 sm:w-8 h-6 sm:h-8 border-b-4 border-l-4 border-yellow-400"></div>
+          <div class="absolute bottom-0 right-0 w-6 sm:w-8 h-6 sm:h-8 border-b-4 border-r-4 border-yellow-400"></div>
+        </div>
+      </div>      <div class="text-center px-2">
+        <div id="scanTimer" class="text-base sm:text-lg font-bold text-green-600 mb-1 sm:mb-2"></div>
+        <div id="scanCounter" class="text-xs sm:text-sm font-semibold text-blue-600 mb-1 sm:mb-2"></div>
+        <p class="text-xs sm:text-sm text-gray-600 font-semibold">📷 Position ID card within the yellow frame</p>
+        <p class="text-xs text-green-600">⚡ LIGHTNING FAST scanning - Instant NIC detection!</p>
+      </div>
+      <div class="flex flex-col sm:flex-row gap-2 sm:gap-4 w-full max-w-xs sm:max-w-none">
+        <button id="manualEntryBtn" class="px-4 sm:px-6 py-2 sm:py-3 bg-blue-500 hover:bg-blue-600 rounded-lg text-white font-semibold shadow-lg text-sm sm:text-base w-full sm:w-auto">
+          ⌨️ Manual Entry
+        </button>
+        <button id="cancelScanBtn" class="px-4 sm:px-6 py-2 sm:py-3 bg-gray-500 hover:bg-gray-600 rounded-lg text-white font-semibold shadow-lg text-sm sm:text-base w-full sm:w-auto">
+          ❌ Cancel
+        </button>
+      </div>
+    </div>
+
+    <!-- Step 3: Manual NIC entry -->
+    <div id="manualEntryContainer" class="hidden flex flex-col items-center space-y-3 sm:space-y-4">
+      <h3 id="manualTitle" class="text-lg sm:text-xl md:text-2xl font-bold text-center mb-2 sm:mb-4 px-2">Enter NIC for IN</h3>
+      <input type="text" id="manualNic" placeholder="Enter NIC (e.g., 123456789V)" 
+             class="px-3 sm:px-4 py-2 sm:py-3 border-2 rounded-lg text-center text-base sm:text-lg font-mono tracking-wider w-full max-w-xs sm:max-w-sm" maxlength="12">
+      <div class="flex flex-col sm:flex-row gap-2 sm:gap-4 w-full max-w-xs sm:max-w-none">
+        <button id="confirmManualBtn" class="px-6 sm:px-8 py-2 sm:py-3 bg-blue-600 hover:bg-blue-700 rounded-lg text-white font-semibold text-sm sm:text-base w-full sm:w-auto">
+          Confirm NIC
+        </button>
+        <button id="cancelManualBtn" class="px-6 sm:px-8 py-2 sm:py-3 bg-gray-500 hover:bg-gray-600 rounded-lg text-white font-semibold text-sm sm:text-base w-full sm:w-auto">
+          Cancel
+        </button>
+      </div>
+    </div>
+
+    <!-- Step 4: NIC verification and submission -->
+    <div id="verificationContainer" class="hidden flex flex-col items-center space-y-4 sm:space-y-6">
+      <h3 id="verifyTitle" class="text-lg sm:text-xl md:text-2xl font-bold text-center px-2">Verify NIC for IN</h3>
+      
+      <div class="bg-gray-100 p-4 sm:p-6 rounded-lg border-2 border-blue-300 w-full max-w-sm sm:max-w-md">
+        <p class="text-base sm:text-lg font-semibold text-gray-700 mb-2 text-center">Scanned NIC:</p>
+        <p id="scannedNic" class="text-xl sm:text-2xl md:text-3xl font-mono font-bold text-blue-600 tracking-wider text-center break-all"></p>
+      </div>
+      
+      <p class="text-base sm:text-lg text-center text-gray-700 px-2">Is this NIC correct?</p>
+      
+      <div class="flex flex-col sm:flex-row gap-3 sm:gap-4 md:gap-6 w-full max-w-xs sm:max-w-none">
+        <button id="submitBtn" class="px-6 sm:px-8 md:px-12 py-3 sm:py-4 bg-green-600 hover:bg-green-700 rounded-xl text-white font-bold text-base sm:text-lg md:text-xl shadow-lg w-full sm:w-auto">
+          ✅ Yes, Submit
+        </button>
+        <button id="editNicBtn" class="px-6 sm:px-8 md:px-12 py-3 sm:py-4 bg-orange-500 hover:bg-orange-600 rounded-xl text-white font-bold text-base sm:text-lg md:text-xl shadow-lg w-full sm:w-auto">
+          ✏️ Edit NIC
+        </button>
+        <button id="rescanBtn" class="px-6 sm:px-8 md:px-12 py-3 sm:py-4 bg-blue-500 hover:bg-blue-600 rounded-xl text-white font-bold text-base sm:text-lg md:text-xl shadow-lg w-full sm:w-auto">
+          📷 Rescan
+        </button>
+      </div>
+    </div>
+
+    <!-- Step 5: NIC Image Capture (for IN actions only) -->
+    <div id="nicCaptureContainer" class="hidden flex flex-col items-center space-y-4 sm:space-y-6">
+      <h3 class="text-lg sm:text-xl md:text-2xl font-bold text-center text-blue-600 px-2">📸 Capture NIC Images</h3>
+      
+      <!-- Camera preview for NIC capture -->
+      <div class="relative w-full max-w-xs sm:max-w-sm md:max-w-md">
+        <video id="nicCameraPreview" class="w-full h-48 sm:h-56 md:h-60 border-2 border-blue-300 rounded-lg bg-black hidden" autoplay muted playsinline></video>
+        <canvas id="nicCaptureCanvas" class="hidden"></canvas>
+      </div>
+      
+      <!-- Image capture status -->
+      <div id="nicCaptureStatus" class="text-center px-2">
+        <p id="nicCaptureInstruction" class="text-base sm:text-lg font-semibold text-gray-700 mb-3 sm:mb-4">
+          Step 1: Capture Front Side of NIC
+        </p>
+        <p class="text-xs sm:text-sm text-gray-600 mb-3 sm:mb-4">Position your NIC card clearly in the camera view</p>
+      </div>
+      
+      <!-- Captured images preview -->
+      <div id="nicImagesPreview" class="flex flex-col sm:flex-row gap-3 sm:gap-4 hidden">
+        <div class="text-center">
+          <p class="text-xs sm:text-sm font-semibold text-gray-600 mb-2">Front Side</p>
+          <img id="frontImagePreview" class="w-24 sm:w-28 md:w-32 h-18 sm:h-21 md:h-24 border rounded-lg object-cover mx-auto" />
+        </div>
+        <div class="text-center">
+          <p class="text-xs sm:text-sm font-semibold text-gray-600 mb-2">Back Side</p>
+          <img id="backImagePreview" class="w-24 sm:w-28 md:w-32 h-18 sm:h-21 md:h-24 border rounded-lg object-cover mx-auto" />
+        </div>
+      </div>
+      
+      <!-- Action buttons -->
+      <div class="flex flex-col sm:flex-row gap-2 sm:gap-4 w-full max-w-xs sm:max-w-none">
+        <button id="captureNicBtn" class="px-6 sm:px-8 py-2 sm:py-3 bg-blue-600 hover:bg-blue-700 rounded-lg text-white font-semibold text-sm sm:text-base w-full sm:w-auto">
+          📷 Capture Image
+        </button>
+        <button id="retakeNicBtn" class="px-6 sm:px-8 py-2 sm:py-3 bg-orange-500 hover:bg-orange-600 rounded-lg text-white font-semibold hidden text-sm sm:text-base w-full sm:w-auto">
+          🔄 Retake
+        </button>
+        <button id="proceedWithoutImagesBtn" class="px-6 sm:px-8 py-2 sm:py-3 bg-gray-500 hover:bg-gray-600 rounded-lg text-white font-semibold text-sm sm:text-base w-full sm:w-auto">
+          ⏭️ Skip Images
+        </button>
+      </div>
+      
+      <!-- Continue button (shown after both images captured) -->
+      <button id="continueAfterCaptureBtn" class="px-8 sm:px-10 md:px-12 py-3 sm:py-4 bg-green-600 hover:bg-green-700 rounded-xl text-white font-bold text-base sm:text-lg md:text-xl shadow-lg hidden w-full max-w-xs sm:max-w-sm">
+        ✅ Continue with Images
+      </button>
+    </div>
+
+    <!-- Step 6: Success message -->
+    <div id="successContainer" class="hidden flex flex-col items-center space-y-3 sm:space-y-4">
+      <div class="text-center px-2">
+        <div class="text-4xl sm:text-5xl md:text-6xl mb-3 sm:mb-4">🎉</div>
+        <h3 class="text-lg sm:text-xl md:text-2xl font-bold text-green-600 mb-3 sm:mb-4">Success!</h3>
+        <p id="successMessage" class="text-base sm:text-lg md:text-xl text-gray-700 mb-4 sm:mb-6"></p>
+        <div class="bg-gray-100 p-3 sm:p-4 rounded-lg">
+          <p class="text-xs sm:text-sm text-gray-600 mb-1">NIC: <span id="finalNic" class="font-mono font-bold text-xs sm:text-sm break-all"></span></p>
+          <p class="text-xs sm:text-sm text-gray-600 mb-1">Company: <span id="finalCompany" class="font-bold"></span></p>
+          <p class="text-xs sm:text-sm text-gray-600 mb-1">Time: <span id="finalTime" class="font-bold"></span></p>
+          <p id="workHoursDisplay" class="text-xs sm:text-sm text-gray-600 hidden">Work Hours: <span id="finalWorkHours" class="font-bold"></span></p>
+        </div>
+      </div>
+      <button id="newEntryBtn" class="px-6 sm:px-8 py-2 sm:py-3 bg-blue-600 hover:bg-blue-700 rounded-lg text-white font-semibold text-sm sm:text-base w-full max-w-xs sm:max-w-sm">
+        New Entry
+      </button>
+    </div>
+
+    <!-- Messages -->
+    <div id="message" class="mt-6 sm:mt-8 text-center text-sm sm:text-base md:text-lg font-semibold min-h-[2rem] sm:min-h-[3rem] px-2"></div>
+  </div>
+  <script>    // DOM elements
+    const mainButtons = document.getElementById('mainButtons');
+    const btnIn = document.getElementById('btnIn');
+    const btnOut = document.getElementById('btnOut');
+    const companySelect = document.getElementById('company');
+    
+    const cameraContainer = document.getElementById('cameraContainer');
+    const scanTitle = document.getElementById('scanTitle');
+    const video = document.getElementById('video');
+    const scanTimer = document.getElementById('scanTimer');
+    const scanCounter = document.getElementById('scanCounter');
+    const manualEntryBtn = document.getElementById('manualEntryBtn');
+    const cancelScanBtn = document.getElementById('cancelScanBtn');
+    
+    const manualEntryContainer = document.getElementById('manualEntryContainer');
+    const manualTitle = document.getElementById('manualTitle');
+    const manualNic = document.getElementById('manualNic');
+    const confirmManualBtn = document.getElementById('confirmManualBtn');
+    const cancelManualBtn = document.getElementById('cancelManualBtn');
+    
+    const verificationContainer = document.getElementById('verificationContainer');
+    const verifyTitle = document.getElementById('verifyTitle');
+    const scannedNic = document.getElementById('scannedNic');
+    const submitBtn = document.getElementById('submitBtn');
+    const editNicBtn = document.getElementById('editNicBtn');
+    const rescanBtn = document.getElementById('rescanBtn');
+      const successContainer = document.getElementById('successContainer');
+    const successMessage = document.getElementById('successMessage');
+    const finalNic = document.getElementById('finalNic');
+    const finalCompany = document.getElementById('finalCompany');
+    const finalTime = document.getElementById('finalTime');
+    const finalWorkHours = document.getElementById('finalWorkHours');
+    const workHoursDisplay = document.getElementById('workHoursDisplay');
+    const newEntryBtn = document.getElementById('newEntryBtn');
+    
+    // NIC capture elements
+    const nicCaptureContainer = document.getElementById('nicCaptureContainer');
+    const nicCameraPreview = document.getElementById('nicCameraPreview');
+    const nicCaptureCanvas = document.getElementById('nicCaptureCanvas');
+    const nicCaptureInstruction = document.getElementById('nicCaptureInstruction');
+    const nicImagesPreview = document.getElementById('nicImagesPreview');
+    const frontImagePreview = document.getElementById('frontImagePreview');
+    const backImagePreview = document.getElementById('backImagePreview');
+    const captureNicBtn = document.getElementById('captureNicBtn');
+    const retakeNicBtn = document.getElementById('retakeNicBtn');
+    const proceedWithoutImagesBtn = document.getElementById('proceedWithoutImagesBtn');
+    const continueAfterCaptureBtn = document.getElementById('continueAfterCaptureBtn');
+    
+    const messageDiv = document.getElementById('message');    // State variables
+    let stream = null;
+    let intervalId = null;
+    let timerIntervalId = null;
+    let scanStartTime = null;
+    let currentAction = null;
+    let currentNic = null;
+    let currentCompany = null;
+    let scanning = false;
+    let scanAttempts = 0; // Global scan attempts counter
+    
+    // NIC capture state variables
+    let nicCameraStream = null;
+    let capturedFrontImage = null;
+    let capturedBackImage = null;
+    let currentCaptureStep = 'front'; // 'front' or 'back'
+    let frontImagePath = '';
+    let backImagePath = '';    // Company selection logic
+    companySelect.addEventListener('change', function() {
+      const selectedCompany = this.value;      if (selectedCompany) {
+        btnIn.disabled = false;
+        btnOut.disabled = false;
+        btnIn.classList.remove('opacity-50', 'cursor-not-allowed');
+        btnOut.classList.remove('opacity-50', 'cursor-not-allowed');
+        currentCompany = selectedCompany;
+      } else {
+        btnIn.disabled = true;
+        btnOut.disabled = true;
+        btnIn.classList.add('opacity-50', 'cursor-not-allowed');
+        btnOut.classList.add('opacity-50', 'cursor-not-allowed');
+        currentCompany = null;
+      }
+    });
+
+    // Utility functions
+    function hideAllContainers() {
+      mainButtons.classList.add('hidden');
+      cameraContainer.classList.add('hidden');
+      manualEntryContainer.classList.add('hidden');
+      verificationContainer.classList.add('hidden');
+      nicCaptureContainer.classList.add('hidden');
+      successContainer.classList.add('hidden');
+      messageDiv.textContent = '';
+      messageDiv.className = 'mt-8 text-center text-lg font-semibold min-h-[3rem]';
+    }
+
+    function showMessage(text, type = 'info') {
+      messageDiv.textContent = text;
+      const colorClass = type === 'error' ? 'text-red-600' : type === 'success' ? 'text-green-600' : 'text-blue-600';
+      messageDiv.className = `mt-8 text-center text-lg font-semibold ${colorClass} min-h-[3rem]`;
+    }
+
+    function stopCamera() {
+      // Complete stop and cleanup
+      scanning = false;
+      window.scanInProgress = false; // Clear scan flag immediately
+      
+      // Clear all intervals
+      if (intervalId) {
+        clearInterval(intervalId);
+        intervalId = null;
+      }
+      if (timerIntervalId) {
+        clearInterval(timerIntervalId);
+        timerIntervalId = null;
+      }
+      
+      // Stop all camera tracks
+      if (stream) {
+        stream.getTracks().forEach(track => track.stop());
+        stream = null;
+      }
+      
+      // Clear video source
+      if (video.srcObject) {
+        video.srcObject = null;
+      }
+      
+      // Reset timer displays
+      if (scanTimer) scanTimer.textContent = '';
+      if (scanCounter) scanCounter.textContent = '';
+    }
+
+    function startScanTimer() {
+      // Clear any existing timer interval
+      if (timerIntervalId) {
+        clearInterval(timerIntervalId);
+      }
+      
+      timerIntervalId = setInterval(() => {
+        if (scanStartTime && scanning) {
+          const elapsed = (Date.now() - scanStartTime) / 1000;
+          
+          // Cap timer at 10 seconds maximum
+          const displayTime = Math.min(elapsed, 10.0);
+          
+          if (scanTimer) {
+            // Change color when approaching 10 seconds
+            if (displayTime >= 8.0) {
+              scanTimer.className = 'text-lg font-bold text-red-600 mb-2';
+              scanTimer.textContent = `⚠️ ${displayTime.toFixed(1)}s`;
+            } else if (displayTime >= 6.0) {
+              scanTimer.className = 'text-lg font-bold text-orange-600 mb-2';
+              scanTimer.textContent = `⏱️ ${displayTime.toFixed(1)}s`;
+            } else {
+              scanTimer.className = 'text-lg font-bold text-green-600 mb-2';
+              scanTimer.textContent = `⏱️ ${displayTime.toFixed(1)}s`;
+            }
+          }
+          
+          if (scanCounter) {
+            scanCounter.textContent = `📊 Scans: ${scanAttempts}`;
+          }
+          
+          // Stop timer at exactly 10 seconds
+          if (elapsed >= 10.0) {
+            if (scanTimer) {
+              scanTimer.textContent = `🛑 10.0s (MAX)`;
+              scanTimer.className = 'text-lg font-bold text-red-700 mb-2';
+            }
+            clearInterval(timerIntervalId);
+            timerIntervalId = null;
+          }
+        }
+      }, 100); // Update every 100ms for smooth timer
+    }
+
+    function resetToMainPage() {
+      stopCamera();
+      hideAllContainers();
+      mainButtons.classList.remove('hidden');
+      
+      // Complete state reset
+      currentAction = null;
+      currentNic = null;
+      currentCompany = null;
+      scanAttempts = 0;
+      scanStartTime = null;
+      
+      // Reset form fields
+      manualNic.value = '';
+      companySelect.value = '';
+      
+      // Reset button states
+      btnIn.disabled = true;
+      btnOut.disabled = true;
+      btnIn.classList.add('opacity-50', 'cursor-not-allowed');
+      btnOut.classList.add('opacity-50', 'cursor-not-allowed');
+      
+      // Clear any messages
+      showMessage('', 'info');
+    }    // Step 1: Main button handlers
+    btnIn.addEventListener('click', () => startScanning('in'));
+    btnOut.addEventListener('click', () => {
+      // For OUT actions, first check if NIC is available to validate company
+      if (currentNic) {
+        validateCompanyForOut();
+      } else {
+        startScanning('out');
+      }
+    });
+
+    // Step 2: Start camera scanning
+    async function startScanning(action) {
+      // Complete reset for fresh scanning
+      currentAction = action;
+      scanAttempts = 0;
+      scanning = false; // Reset scanning state
+      
+      // Clear any existing timers and intervals
+      if (intervalId) clearInterval(intervalId);
+      if (timerIntervalId) clearInterval(timerIntervalId);
+      
+      // Stop any existing camera stream
+      if (stream) {
+        stream.getTracks().forEach(track => track.stop());
+        stream = null;
+      }
+      
+      hideAllContainers();
+      cameraContainer.classList.remove('hidden');
+      
+      // Reset timer displays
+      if (scanTimer) scanTimer.textContent = '';
+      if (scanCounter) scanCounter.textContent = '';
+      
+      scanTitle.textContent = `🔍 Lightning Fast Scanning for ${action.toUpperCase()}`;
+      scanTitle.className = `text-lg sm:text-xl md:text-2xl font-bold text-center mb-2 sm:mb-4 px-2 ${action === 'in' ? 'text-green-600' : 'text-red-600'}`;
+      
+      showMessage('Starting camera...', 'info');
+
+      try {
+        // Mobile-optimized camera constraints
+        const isMobile = window.innerWidth <= 768;
+        const constraints = {
+          video: { 
+            facingMode: 'environment',
+            width: { ideal: isMobile ? 960 : 1280 },
+            height: { ideal: isMobile ? 720 : 720 },
+            frameRate: { ideal: isMobile ? 24 : 30 }
+          }
+        };
+        
+        // Request fresh camera stream
+        stream = await navigator.mediaDevices.getUserMedia(constraints);
+        
+        video.srcObject = stream;
+        
+        // Wait for video to be ready
+        await new Promise((resolve) => {
+          video.onloadedmetadata = () => {
+            video.play();
+            resolve();
+          };
+        });
+        
+        // Start scanning after video is ready
+        scanning = true;
+        scanStartTime = Date.now(); // Reset start time
+        startScanTimer();
+
+        showMessage(`🔍 ENHANCED SCANNING for ${action.toUpperCase()}... Hold ID card steady in yellow frame`, action === 'in' ? 'success' : 'error');
+
+        // Mobile-optimized scanning interval
+        const scanInterval = isMobile ? 300 : 200; // Slightly slower on mobile
+        intervalId = setInterval(captureAndScan, scanInterval);
+        
+        // Start scanning quickly
+        setTimeout(captureAndScan, 150);
+
+        // Global 10-second timeout for entire scanning process
+        setTimeout(() => {
+          if (scanning) {
+            stopCamera();
+            showMessage('⏰ Scanning timeout after 10 seconds. Please try again with better lighting or angle.', 'warning');
+            resetToMainPage();
+          }
+        }, 10000); // 10 seconds maximum scanning time
+
+      } catch (error) {
+        showMessage('Camera access denied: ' + error.message, 'error');
+        resetToMainPage();
+      }
+    }
+
+    // Enhanced capture frame and send for scanning
+    async function captureAndScan() {
+      // Double-check scanning state and prevent multiple simultaneous requests
+      if (!video.videoWidth || !scanning) return;
+      
+      // Prevent multiple simultaneous scan requests
+      if (window.scanInProgress) return;
+      window.scanInProgress = true;
+
+      scanAttempts++;
+      // Update counter immediately
+      if (scanCounter) {
+        scanCounter.textContent = `📊 Scans: ${scanAttempts}`;
+      }
+      
+      showMessage(`⚡ SCAN ${scanAttempts}... ${currentAction.toUpperCase()} mode - Hold ID steady!`, 'info');
+
+      // Create canvas with optimal size - mobile optimized
+      const canvas = document.createElement('canvas');
+      const isMobile = window.innerWidth <= 768;
+      const maxSize = isMobile ? 600 : 800; // Smaller canvas for mobile
+      const aspectRatio = video.videoWidth / video.videoHeight;
+      
+      if (video.videoWidth > maxSize) {
+        canvas.width = maxSize;
+        canvas.height = maxSize / aspectRatio;
+      } else {
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+      }
+      
+      const ctx = canvas.getContext('2d');
+      
+      // Enhanced image capture with optimized quality
+      ctx.fillStyle = 'white';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+      canvas.toBlob(async (blob) => {
+        const formData = new FormData();
+        formData.append('id_card', blob, `scan_${Date.now()}.jpg`);
+
+        try {
+          const startTime = Date.now();
+          const timeoutDuration = isMobile ? 4000 : 3000; // Longer timeout for mobile
+          const res = await fetch('/scan', {
+            method: 'POST',
+            body: formData,
+            signal: AbortSignal.timeout(timeoutDuration)
+          });
+
+          const data = await res.json();
+          const extractionTime = (Date.now() - startTime) / 1000;
+
+          if (res.ok && data.success) {
+            // IMMEDIATE SUCCESS FEEDBACK - Stop scanning first!
+            scanning = false; // Stop scanning immediately
+            clearInterval(intervalId); // Clear scan interval
+            
+            stopCamera();
+            currentNic = data.nic;
+            
+            // Show big success message with NIC and timing
+            const totalTime = ((Date.now() - scanStartTime) / 1000).toFixed(1);
+            showMessage(`🎉 SUCCESS! NIC: ${data.nic} (Found in ${totalTime}s)`, 'success');
+            
+            // Add visual success feedback
+            if (scanTimer) {
+              scanTimer.textContent = `✅ Complete: ${totalTime}s`;
+              scanTimer.className = 'text-base sm:text-lg font-bold text-green-600 mb-1 sm:mb-2';
+            }
+            if (scanCounter) {
+              scanCounter.textContent = `🎯 Success: ${scanAttempts} scans`;
+              scanCounter.className = 'text-xs sm:text-sm font-semibold text-green-600 mb-1 sm:mb-2';
+            }
+            
+            // INSTANT transition to verification - slightly longer delay for mobile
+            setTimeout(() => {
+              showVerification();
+            }, isMobile ? 800 : 500);
+            
+            return; // Exit immediately - no more scanning needed!
+            
+          } else {
+            // Enhanced feedback for continuous scanning with better guidance
+            if (scanAttempts >= 30) {
+              showMessage('🔍 Long scanning... Try different lighting or hold card closer', 'warning');
+            } else if (scanAttempts >= 20) {
+              showMessage('📱 Try holding card flat and steady in the yellow frame', 'info');
+            } else if (scanAttempts >= 15) {
+              showMessage('💡 Ensure good lighting - avoid shadows on the card', 'info');
+            } else if (scanAttempts >= 10) {
+              showMessage(`📷 Scanning... ${scanAttempts} attempts - keep card steady`, 'info');
+            } else if (scanAttempts >= 5) {
+              showMessage(`🔍 Looking for NIC... ${scanAttempts} scans`, 'info');
+            } else {
+              showMessage(`🔍 Scanning... ${scanAttempts}`, 'info');
+            }
+          }
+        } catch (err) {
+          if (err.name === 'TimeoutError') {
+            showMessage(`⏱️ Processing timeout - adjusting and retrying...`, 'warning');
+          } else if (err.name === 'NetworkError') {
+            showMessage(`📶 Network issue - retrying...`, 'warning');
+          } else {
+            showMessage(`🔄 Scan error - continuing...`, 'info');
+          }
+          // Continue scanning even on errors
+        } finally {
+          // Clear the scan flag to allow next scan
+          window.scanInProgress = false;
+        }
+      }, 'image/jpeg', isMobile ? 0.85 : 0.9);  // Slightly lower quality for mobile to improve speed
+    }
+
+    // Camera control buttons
+    manualEntryBtn.addEventListener('click', () => {
+      stopCamera();
+      hideAllContainers();
+      manualEntryContainer.classList.remove('hidden');
+      manualTitle.textContent = `Enter NIC for ${currentAction.toUpperCase()}`;
+      manualTitle.className = `text-2xl font-bold text-center mb-4 ${currentAction === 'in' ? 'text-green-600' : 'text-red-600'}`;
+      manualNic.focus();
+    });
+
+    cancelScanBtn.addEventListener('click', resetToMainPage);
+
+    // Step 3: Manual NIC entry
+    confirmManualBtn.addEventListener('click', () => {
+      const nic = manualNic.value.trim().toUpperCase();
+      if (!nic) {
+        showMessage('Please enter a valid NIC.', 'error');
+        return;
+      }
+      
+      // Validate NIC format
+      if (!/^\d{9}[VX]$|^\d{12}$/.test(nic)) {
+        showMessage('Invalid NIC format. Please enter a valid NIC (e.g., 123456789V)', 'error');
+        return;
+      }
+      
+      currentNic = nic;
+      showVerification();
+    });
+
+    cancelManualBtn.addEventListener('click', () => {
+      manualNic.value = '';
+      startScanning(currentAction);
+    });
+
+    // Allow Enter key in manual input
+    manualNic.addEventListener('keypress', (e) => {
+      if (e.key === 'Enter') {
+        confirmManualBtn.click();
+      }
+    });    // Step 4: Show verification
+    function showVerification() {
+      hideAllContainers();
+      verificationContainer.classList.remove('hidden');
+      
+      verifyTitle.textContent = `Verify NIC for ${currentAction.toUpperCase()}`;
+      verifyTitle.className = `text-2xl font-bold text-center ${currentAction === 'in' ? 'text-green-600' : 'text-red-600'}`;
+      
+      // Different message for IN vs OUT
+      if (currentAction === 'out') {
+        showMessage('✅ No additional images required for check-out. Please verify the NIC is correct.', 'success');
+      } else {
+        showMessage('Please verify the NIC is correct before submitting.', 'info');
+      }
+      
+      scannedNic.textContent = currentNic;
+    }    // Verification button handlers
+    submitBtn.addEventListener('click', async () => {
+      showMessage('Checking NIC status...', 'info');
+      
+      try {
+        // First, check if this NIC needs images (for IN actions)
+        const statusRes = await fetch('/check_nic_status', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            nic: currentNic,
+            action: currentAction
+          })
+        });
+        
+        const statusData = await statusRes.json();
+        
+        if (!statusData.success) {
+          showMessage(`❌ Error checking NIC status: ${statusData.message}`, 'error');
+          return;
+        }
+        
+        // For OUT actions, proceed directly without NIC image capture
+        if (currentAction === 'out') {
+          showMessage('Submitting check-out...', 'info');
+          
+          const res = await fetch('/record_attendance', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+              action: currentAction.toUpperCase(),
+              nic: currentNic,
+              company: currentCompany,
+              front_image_path: '',  // No images required for OUT
+              back_image_path: ''    // No images required for OUT
+            })
+          });
+
+          const data = await res.json();
+
+          if (res.ok && data.status === 'success') {
+            showSuccess({
+              success: true,
+              message: data.message,
+              nic: currentNic,
+              company: currentCompany,
+              time: data.time,
+              work_hours: data.work_hours
+            });
+          } else {
+            showMessage(data.message || 'Submission failed.', data.status === 'warning' ? 'info' : 'error');
+          }
+        } else {
+          // For IN actions, check if images are needed
+          if (statusData.needs_images) {
+            // First-time user or user without complete images - go to capture
+            if (statusData.is_first_time) {
+              showMessage('🎉 Welcome to Printcare! As a new employee, please capture your NIC images for security and identification purposes.', 'info');
+            } else {
+              showMessage('📸 NIC images are required for check-in. Please capture clear photos of both sides of your NIC.', 'info');
+            }
+            showNICCapture();
+          } else {
+            // Returning user with existing images - proceed directly
+            showMessage('✅ Welcome back! Your NIC images are on file. Processing check-in...', 'success');
+            
+            const res = await fetch('/record_attendance', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+              },
+              body: JSON.stringify({
+                action: currentAction.toUpperCase(),
+                nic: currentNic,
+                company: currentCompany,
+                front_image_path: '',  // Use existing images from database/disk
+                back_image_path: ''    // Use existing images from database/disk
+              })
+            });
+
+            const data = await res.json();
+
+            if (res.ok && data.status === 'success') {
+              showSuccess({
+                success: true,
+                message: data.message,
+                nic: currentNic,
+                company: currentCompany,
+                time: data.time,
+                is_first_time: data.is_first_time
+              });
+            } else {
+              showMessage(data.message || 'Submission failed.', 'error');
+            }
+          }
+        }
+      } catch (err) {
+        console.error('Submit error:', err);
+        showMessage('Error connecting to server.', 'error');
+      }
+    });
+
+    editNicBtn.addEventListener('click', () => {
+      hideAllContainers();
+      manualEntryContainer.classList.remove('hidden');
+      manualTitle.textContent = `Edit NIC for ${currentAction.toUpperCase()}`;
+      manualTitle.className = `text-2xl font-bold text-center mb-4 ${currentAction === 'in' ? 'text-green-600' : 'text-red-600'}`;
+      manualNic.value = currentNic;
+      manualNic.focus();
+      manualNic.select();
+    });    rescanBtn.addEventListener('click', () => {
+      // Complete reset for rescanning
+      currentNic = null;
+      scanAttempts = 0;
+      
+      // Clear any existing timers
+      if (timerIntervalId) clearInterval(timerIntervalId);
+      if (intervalId) clearInterval(intervalId);
+      
+      // Reset timer displays
+      if (scanTimer) scanTimer.textContent = '';
+      if (scanCounter) scanCounter.textContent = '';
+      
+      // Start fresh scanning
+      startScanning(currentAction);
+    });
+
+    // Step 5: Show success
+    function showSuccess(data) {
+      console.log('📊 showSuccess called with data:', data); // Debug log
+      
+      try {
+        hideAllContainers();
+        successContainer.classList.remove('hidden');
+        
+        // Get elements to ensure they exist
+        const emojiDiv = successContainer.querySelector('.text-center > div');
+        const titleH3 = successContainer.querySelector('h3');
+        const messageP = successContainer.querySelector('#successMessage');
+        
+        console.log('📊 Found elements:', { emojiDiv, titleH3, messageP, finalNic, finalCompany, finalTime });
+        
+        // Special styling for first-time users
+        if (data.is_first_time) {
+          if (titleH3) {
+            titleH3.textContent = '🎉 Welcome to Printcare!';
+            titleH3.className = 'text-lg sm:text-xl md:text-2xl font-bold text-purple-600 mb-3 sm:mb-4';
+          }
+          if (emojiDiv) {
+            emojiDiv.textContent = '🎊';
+          }
+          if (messageP) {
+            messageP.textContent = `Welcome to your first day at Printcare! Your check-in has been recorded and your NIC images have been securely saved for future visits.`;
+          }
+        } else {
+          if (titleH3) {
+            titleH3.textContent = 'Success!';
+            titleH3.className = 'text-lg sm:text-xl md:text-2xl font-bold text-green-600 mb-3 sm:mb-4';
+          }
+          if (emojiDiv) {
+            emojiDiv.textContent = '🎉';
+          }
+          if (messageP) {
+            messageP.textContent = data.message || 'Check-in successful!';
+          }
+        }
+        
+        // Ensure we have valid data before setting
+        if (finalNic) finalNic.textContent = data.nic || 'N/A';
+        if (finalCompany) finalCompany.textContent = data.company || 'N/A';
+        if (finalTime) finalTime.textContent = data.time || 'N/A';
+        
+        console.log('📊 Set success data - NIC:', data.nic, 'Company:', data.company, 'Time:', data.time); // Debug log
+        
+      } catch (error) {
+        console.error('❌ Error in showSuccess:', error);
+        showMessage('✅ Check-in successful, but display error occurred.', 'success');
+      }
+      
+      // Show work hours for OUT actions
+      if (data.work_hours) {
+        finalWorkHours.textContent = data.work_hours;
+        workHoursDisplay.classList.remove('hidden');
+      } else {
+        workHoursDisplay.classList.add('hidden');
+      }
+      
+      // Auto return to main page after 8 seconds
+      setTimeout(() => {
+        resetToMainPage();
+      }, 8000);
+    }
+
+    newEntryBtn.addEventListener('click', resetToMainPage);
+
+    // Close logout message
+    function closeLogoutMessage() {
+      const logoutMessage = document.getElementById('logoutMessage');
+      if (logoutMessage) {
+        logoutMessage.style.transition = 'opacity 0.3s ease-out';
+        logoutMessage.style.opacity = '0';
+        setTimeout(function() {
+          logoutMessage.remove();
+        }, 300);
+      }
+    }
+
+    // Auto-hide logout message after 5 seconds
+    document.addEventListener('DOMContentLoaded', function() {
+      const logoutMessage = document.getElementById('logoutMessage');
+      if (logoutMessage) {
+        setTimeout(function() {
+          logoutMessage.style.transition = 'opacity 0.5s ease-out';
+          logoutMessage.style.opacity = '0';
+          setTimeout(function() {
+            logoutMessage.remove();
+          }, 500);
+        }, 5000);
+      }
+    });
+
+    // ========== NIC IMAGE CAPTURE FUNCTIONS ==========
+    
+    function showNICCapture() {
+      hideAllContainers();
+      nicCaptureContainer.classList.remove('hidden');
+      
+      // Reset capture state
+      currentCaptureStep = 'front';
+      capturedFrontImage = null;
+      capturedBackImage = null;
+      frontImagePath = '';
+      backImagePath = '';
+      
+      // Reset UI
+      nicImagesPreview.classList.add('hidden');
+      continueAfterCaptureBtn.classList.add('hidden');
+      retakeNicBtn.classList.add('hidden');
+      captureNicBtn.classList.remove('hidden');
+      
+      updateCaptureInstruction();
+      initializeNICCamera();
+      
+      // Show welcome message for first-time users
+      showMessage('📸 Welcome! For security purposes, we need to capture both sides of your NIC card. This is a one-time process.', 'info');
+    }
+    
+    async function initializeNICCamera() {
+      try {
+        if (nicCameraStream) {
+          nicCameraStream.getTracks().forEach(track => track.stop());
+        }
+        
+        // Mobile-optimized NIC camera constraints
+        const isMobile = window.innerWidth <= 768;
+        const constraints = {
+          video: {
+            width: { ideal: isMobile ? 800 : 1280 },
+            height: { ideal: isMobile ? 600 : 720 },
+            facingMode: 'environment'
+          }
+        };
+        
+        nicCameraStream = await navigator.mediaDevices.getUserMedia(constraints);
+        
+        nicCameraPreview.srcObject = nicCameraStream;
+        nicCameraPreview.classList.remove('hidden');
+        showMessage('📸 Camera is ready! Please position your NIC clearly in the camera view.', 'success');
+        
+      } catch (error) {
+        console.error('Camera access error:', error);
+        showMessage('❌ Camera access failed. You can still proceed without images, but they are recommended for security.', 'error');
+      }
+    }
+    
+    function updateCaptureInstruction() {
+      if (currentCaptureStep === 'front') {
+        nicCaptureInstruction.textContent = 'Step 1: Capture Front Side of NIC (with photo and personal details)';
+        captureNicBtn.innerHTML = '📷 Capture Front Side';
+      } else {
+        nicCaptureInstruction.textContent = 'Step 2: Capture Back Side of NIC (with signature and QR code)';
+        captureNicBtn.innerHTML = '📷 Capture Back Side';
+      }
+    }
+    
+    function stopNICCamera() {
+      if (nicCameraStream) {
+        nicCameraStream.getTracks().forEach(track => track.stop());
+        nicCameraStream = null;
+      }
+      nicCameraPreview.classList.add('hidden');
+    }
+    
+    async function captureNICImage() {
+      if (!nicCameraStream) {
+        showMessage('❌ Camera not available', 'error');
+        return;
+      }
+      
+      try {
+        const canvas = nicCaptureCanvas;
+        const context = canvas.getContext('2d');
+        
+        canvas.width = nicCameraPreview.videoWidth;
+        canvas.height = nicCameraPreview.videoHeight;
+        
+        context.drawImage(nicCameraPreview, 0, 0);
+        
+        // Convert to blob
+        canvas.toBlob(async (blob) => {
+          if (blob) {
+            await saveNICImage(blob, currentCaptureStep);
+          }
+        }, 'image/jpeg', 0.8);
+        
+      } catch (error) {
+        console.error('Image capture error:', error);
+        showMessage('❌ Failed to capture image', 'error');
+      }
+    }
+    
+    async function saveNICImage(imageBlob, imageType) {
+      try {
+        showMessage(`💾 Saving ${imageType} image...`, 'info');
+        
+        const formData = new FormData();
+        formData.append('nic_image', imageBlob, `${currentNic}_${imageType}.jpg`);
+        formData.append('image_type', imageType);
+        formData.append('nic_number', currentNic);
+        formData.append('timestamp', Date.now().toString());
+        
+        const response = await fetch('/save_nic_image', {
+          method: 'POST',
+          body: formData
+        });
+        
+        const data = await response.json();
+        
+        if (data.success) {
+          // Store image paths
+          if (imageType === 'front') {
+            capturedFrontImage = imageBlob;
+            frontImagePath = data.filepath;
+            frontImagePreview.src = URL.createObjectURL(imageBlob);
+          } else {
+            capturedBackImage = imageBlob;
+            backImagePath = data.filepath;
+            backImagePreview.src = URL.createObjectURL(imageBlob);
+          }
+          
+          showMessage(`✅ ${imageType.charAt(0).toUpperCase() + imageType.slice(1)} side of your NIC has been saved successfully!`, 'success');
+          
+          // Move to next step
+          if (currentCaptureStep === 'front') {
+            currentCaptureStep = 'back';
+            updateCaptureInstruction();
+            nicImagesPreview.classList.remove('hidden');
+            showMessage('📸 Great! Now please capture the back side of your NIC.', 'info');
+          } else {
+            // Both images captured
+            stopNICCamera();
+            nicImagesPreview.classList.remove('hidden');
+            captureNicBtn.classList.add('hidden');
+            continueAfterCaptureBtn.classList.remove('hidden');
+            retakeNicBtn.classList.remove('hidden');
+            showMessage('🎉 Perfect! Both sides of your NIC have been captured. You can now continue with check-in.', 'success');
+          }
+          
+        } else {
+          showMessage(`❌ Failed to save ${imageType} image: ${data.message}`, 'error');
+        }
+        
+      } catch (error) {
+        console.error('Save image error:', error);
+        showMessage(`❌ Error saving ${imageType} image`, 'error');
+      }
+    }
+    
+    async function submitAttendanceWithImages() {
+      try {
+        showMessage('📝 Processing your check-in with captured NIC images...', 'info');
+        
+        const response = await fetch('/record_attendance', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            action: currentAction.toUpperCase(),
+            nic: currentNic,
+            company: currentCompany,
+            front_image_path: frontImagePath,
+            back_image_path: backImagePath
+          })
+        });
+        
+        const data = await response.json();
+        
+        if (response.ok && data.status === 'success') {
+          stopNICCamera();
+          console.log('✅ Backend response data:', data); // Debug log
+          
+          showSuccess({
+            success: true,
+            message: data.message,
+            nic: currentNic,
+            company: currentCompany,
+            time: data.time,
+            is_first_time: data.is_first_time || true  // Use backend value or default to true for image capture flow
+          });
+        } else {
+          console.error('❌ Backend error response:', data); // Debug log
+          showMessage(data.message || 'Check-in failed. Please try again.', 'error');
+        }
+        
+      } catch (error) {
+        console.error('❌ Submit attendance error:', error);
+        console.error('❌ Error details:', {
+          message: error.message,
+          stack: error.stack,
+          currentNic: currentNic,
+          currentCompany: currentCompany,
+          currentAction: currentAction,
+          frontImagePath: frontImagePath,
+          backImagePath: backImagePath
+        });
+        showMessage('❌ Network error during check-in. Please try again.', 'error');
+      }
+    }
+    
+    async function submitAttendanceWithoutImages() {
+      try {
+        showMessage('📝 Processing your check-in without NIC images...', 'info');
+        
+        const response = await fetch('/record_attendance', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            action: currentAction.toUpperCase(),
+            nic: currentNic,
+            company: currentCompany,
+            front_image_path: '',
+            back_image_path: ''
+          })
+        });
+        
+        const data = await response.json();
+        
+        if (response.ok && data.status === 'success') {
+          stopNICCamera();
+          showSuccess({
+            success: true,
+            message: data.message,
+            nic: currentNic,
+            company: currentCompany,
+            time: data.time
+          });
+        } else {
+          showMessage(data.message || 'Submission failed.', 'error');
+        }
+        
+      } catch (error) {
+        console.error('Submit attendance error:', error);
+        showMessage('❌ Error submitting attendance', 'error');
+      }
+    }
+    
+    // ========== NIC CAPTURE EVENT LISTENERS ==========
+    
+    captureNicBtn.addEventListener('click', captureNICImage);
+    
+    retakeNicBtn.addEventListener('click', () => {
+      // Reset and restart capture process
+      currentCaptureStep = 'front';
+      capturedFrontImage = null;
+      capturedBackImage = null;
+      frontImagePath = '';
+      backImagePath = '';
+      
+      nicImagesPreview.classList.add('hidden');
+      continueAfterCaptureBtn.classList.add('hidden');
+      retakeNicBtn.classList.add('hidden');
+      captureNicBtn.classList.remove('hidden');
+      
+      updateCaptureInstruction();
+      initializeNICCamera();
+    });
+    
+    proceedWithoutImagesBtn.addEventListener('click', () => {
+      stopNICCamera();
+      submitAttendanceWithoutImages();
+    });
+    
+    continueAfterCaptureBtn.addEventListener('click', () => {
+      submitAttendanceWithImages();
+    });
+
+    // ========== MOBILE OPTIMIZATIONS ==========
+    
+    // Prevent zoom on iOS when focusing input elements
+    document.addEventListener('DOMContentLoaded', function() {
+      const inputs = document.querySelectorAll('input, select, button');
+      inputs.forEach(input => {
+        input.style.fontSize = '16px'; // Prevent zoom on iOS
+      });
+    });
+    
+    // Handle orientation changes
+    window.addEventListener('orientationchange', function() {
+      setTimeout(() => {
+        // Restart camera if it's currently active
+        if (scanning && currentAction) {
+          startScanning(currentAction);
+        }
+        if (nicCameraStream && !nicCameraPreview.classList.contains('hidden')) {
+          initializeNICCamera();
+        }
+      }, 500);
+    });
+    
+    // Prevent pull-to-refresh on mobile
+    document.addEventListener('touchmove', function(e) {
+      if (e.target.closest('.video, #video, #nicCameraPreview')) {
+        e.preventDefault();
+      }
+    }, { passive: false });
+    
+    // Touch-friendly button feedback
+    const buttons = document.querySelectorAll('button');
+    buttons.forEach(button => {
+      button.addEventListener('touchstart', function(e) {
+        this.style.transform = 'scale(0.95)';
+      });
+      
+      button.addEventListener('touchend', function(e) {
+        this.style.transform = '';
+      });
+    });
+    
+    // Vibration feedback for mobile (if supported)
+    function vibrateFeedback(pattern = [100]) {
+      if ('vibrate' in navigator) {
+        navigator.vibrate(pattern);
+      }
+    }
+    
+    // Add vibration to success and error messages
+    const originalShowMessage = showMessage;
+    showMessage = function(text, type = 'info') {
+      originalShowMessage(text, type);
+      
+      if (type === 'success') {
+        vibrateFeedback([50, 50, 50]); // Short triple vibration for success
+      } else if (type === 'error') {
+        vibrateFeedback([200]); // Long vibration for error
+      }
+    };
+    
+    // Enhanced touch handling for camera scanning
+    if ('ontouchstart' in window) {
+      video.addEventListener('touchstart', function(e) {
+        e.preventDefault();
+        // Visual feedback for touch on camera
+        this.style.opacity = '0.8';
+      });
+      
+      video.addEventListener('touchend', function(e) {
+        e.preventDefault();
+        this.style.opacity = '1';
+      });
+    }
+    
+    // Auto-hide mobile keyboard when scanning starts
+    function hideMobileKeyboard() {
+      const activeElement = document.activeElement;
+      if (activeElement && (activeElement.tagName === 'INPUT' || activeElement.tagName === 'SELECT')) {
+        activeElement.blur();
+      }
+    }
+    
+    // Call hideMobileKeyboard when starting camera scanning
+    const originalStartScanning = startScanning;
+    startScanning = function(action) {
+      hideMobileKeyboard();
+      setTimeout(() => {
+        originalStartScanning(action);
+      }, 100); // Small delay to ensure keyboard is hidden
+    };
+    
+    // ========== END MOBILE OPTIMIZATIONS ==========
+
+    // Company validation for OUT actions
+    async function validateCompanyForOut() {
+      if (!currentNic) {
+        startScanning('out');
+        return;
+      }
+      
+      try {
+        showMessage('Checking active companies...', 'info');
+        
+        const response = await fetch('/get_nic_company', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            nic: currentNic,
+            action: 'OUT'
+          })
+        });
+        
+        const data = await response.json();
+        
+        if (data.success && data.has_active_record) {
+          const activeCompanies = data.active_companies;
+          const currentSelected = companySelect.value;
+          
+          // Check if current selection matches any active company
+          const matchingCompany = activeCompanies.find(comp => comp.company === currentSelected);
+          
+          if (matchingCompany) {
+            // Correct company selected, proceed
+            showMessage(`✅ Correct company selected: ${matchingCompany.display_company}. Processing OUT...`, 'success');
+            startScanning('out');
+          } else {
+            // Wrong company or no company selected - show all active companies
+            if (activeCompanies.length === 1) {
+              // Single active company - auto-select it
+              const activeComp = activeCompanies[0];
+              showMessage(`⚠️ Please select company: ${activeComp.display_company} (checked IN at ${activeComp.in_time})`, 'error');
+              
+              // Auto-select the correct company
+              companySelect.value = activeComp.company;
+              currentCompany = activeComp.company;
+              
+              // Enable buttons if they were disabled
+              btnIn.disabled = false;
+              btnOut.disabled = false;
+              btnIn.classList.remove('opacity-50', 'cursor-not-allowed');
+              btnOut.classList.remove('opacity-50', 'cursor-not-allowed');
+              
+              setTimeout(() => {
+                showMessage(`Company auto-selected: ${activeComp.display_company}. Click OUT again to proceed.`, 'success');
+              }, 2000);
+            } else {
+              // Multiple active companies - show selection guidance
+              const companyList = activeCompanies.map(comp => 
+                `${comp.display_company} (IN: ${comp.in_time})`
+              ).join(', ');
+              
+              showMessage(`⚠️ Multiple active companies found. Please select: ${companyList}`, 'error');
+              
+              // Don't auto-select, let user choose
+              setTimeout(() => {
+                showMessage(`You have ${activeCompanies.length} active check-ins. Select the company you want to check OUT from.`, 'info');
+              }, 3000);
+            }
+          }
+        } else {
+          // No active record found
+          showMessage(data.message || 'No active IN records found for OUT action.', 'error');
+          startScanning('out'); // Still allow scanning to get proper error
+        }
+        
+      } catch (error) {
+        console.error('Company validation error:', error);
+        showMessage('Error validating company. Proceeding with OUT...', 'error');
+        startScanning('out');
+      }
+    }
+
+  </script>
+</body>
+</html>
